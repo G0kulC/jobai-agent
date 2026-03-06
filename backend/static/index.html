@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JobHunt.ai — AI Job Search Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0a0a0f; --surface: #12121a; --border: #1e1e2e;
+  --accent: #e8ff47; --accent2: #47c8ff; --accent3: #ff6b47;
+  --text: #f0f0f8; --muted: #6b6b88; --card: #16161f;
+  --glow: rgba(232,255,71,0.15);
+}
+body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; }
+.app {
+  min-height: 100vh; background: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(232,255,71,0.07) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 110%, rgba(71,200,255,0.06) 0%, transparent 60%);
+}
+.header {
+  padding: 2rem 3rem; display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border); backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 100; background: rgba(10,10,15,0.85);
+}
+.logo { font-family: 'Syne', sans-serif; font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px; }
+.logo span { color: var(--accent); }
+.badges { display: flex; gap: 0.75rem; }
+.badge {
+  font-size: 0.65rem; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--border); padding: 4px 10px; border-radius: 2px;
+}
+.badge.highlight { border-color: rgba(232,255,71,0.3); color: var(--accent); }
+
+/* Steps */
+.steps {
+  display: flex; gap: 0; padding: 1.5rem 3rem;
+  border-bottom: 1px solid var(--border); overflow-x: auto;
+}
+.step-wrap { display: flex; align-items: center; }
+.step-item { display: flex; align-items: center; gap: 10px; padding-right: 1.5rem; white-space: nowrap; }
+.step-num {
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center; font-size: 0.7rem;
+  color: var(--muted); transition: all 0.3s;
+}
+.step-item.active .step-num { background: var(--accent); color: #000; border-color: var(--accent); box-shadow: 0 0 12px var(--glow); }
+.step-item.done .step-num { background: var(--border); color: var(--accent); border-color: var(--accent); }
+.step-label { font-size: 0.75rem; color: var(--muted); }
+.step-item.active .step-label { color: var(--text); }
+.step-arrow { color: var(--border); margin-right: 1rem; font-size: 0.8rem; }
+
+.main { padding: 3rem; max-width: 1200px; margin: 0 auto; }
+
+/* Upload */
+.upload-zone {
+  border: 1.5px dashed var(--border); border-radius: 4px; padding: 4rem 2rem;
+  text-align: center; cursor: pointer; transition: all 0.3s;
+  background: var(--surface);
+}
+.upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(232,255,71,0.03); }
+.upload-icon { font-size: 2.5rem; margin-bottom: 1rem; }
+.upload-title { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; }
+.upload-sub { color: var(--muted); font-size: 0.8rem; }
+.upload-types { margin-top: 1rem; display: flex; gap: 8px; justify-content: center; }
+.type-tag {
+  font-size: 0.65rem; letter-spacing: 1px; text-transform: uppercase;
+  border: 1px solid var(--border); padding: 3px 8px; border-radius: 2px; color: var(--muted);
+}
+
+/* Section */
+.section-title {
+  font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 700;
+  margin-bottom: 1.5rem; display: flex; align-items: center; gap: 10px;
+}
+.section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+/* Stats */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 1.25rem; }
+.stat-val { font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800; color: var(--accent); line-height: 1; }
+.stat-val.small { font-size: 1.2rem; text-transform: capitalize; }
+.stat-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-top: 4px; }
+
+/* Skills */
+.skills-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 2rem; }
+.skill-tag {
+  font-size: 0.72rem; padding: 5px 12px; border-radius: 2px;
+  border: 1px solid var(--border); color: var(--accent2);
+  background: rgba(71,200,255,0.04); letter-spacing: 0.5px;
+}
+.skill-tag.role { color: var(--accent3); border-color: rgba(255,107,71,0.3); }
+
+/* Search config */
+.search-config { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; margin-bottom: 2rem; align-items: end; }
+.field label {
+  display: block; font-size: 0.65rem; text-transform: uppercase;
+  letter-spacing: 1px; color: var(--muted); margin-bottom: 6px;
+}
+.field input, .field select {
+  width: 100%; background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.82rem;
+  padding: 10px 14px; border-radius: 2px; outline: none; transition: border-color 0.2s;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.toggle-wrap { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; }
+.toggle {
+  width: 40px; height: 22px; background: var(--border); border-radius: 11px;
+  cursor: pointer; position: relative; transition: background 0.2s; border: none;
+}
+.toggle.on { background: var(--accent); }
+.toggle::after {
+  content: ''; position: absolute; width: 16px; height: 16px;
+  background: white; border-radius: 50%; top: 3px; left: 3px; transition: left 0.2s;
+}
+.toggle.on::after { left: 21px; }
+.toggle-label { font-size: 0.75rem; }
+
+/* Buttons */
+.btn {
+  font-family: 'DM Mono', monospace; font-size: 0.8rem; letter-spacing: 1px;
+  text-transform: uppercase; padding: 12px 28px; border: none; cursor: pointer;
+  border-radius: 2px; transition: all 0.2s;
+}
+.btn-primary { background: var(--accent); color: #000; font-weight: 500; }
+.btn-primary:hover { box-shadow: 0 0 20px var(--glow); transform: translateY(-1px); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Log console */
+.log-console {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+  padding: 1rem 1.25rem; font-size: 0.72rem; color: var(--muted);
+  line-height: 1.8; max-height: 140px; overflow-y: auto; margin-bottom: 1.5rem;
+}
+.log-line { display: flex; gap: 10px; }
+.log-time { color: var(--accent); opacity: 0.6; flex-shrink: 0; }
+.log-ok { color: var(--accent); }
+.log-info { color: var(--accent2); }
+.log-warn { color: var(--accent3); }
+
+/* Progress */
+.progress-bar { height: 2px; background: var(--border); border-radius: 1px; overflow: hidden; margin: 1rem 0; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 1px; transition: width 0.4s ease; box-shadow: 0 0 8px var(--glow); }
+
+/* Job cards */
+.jobs-list { display: flex; flex-direction: column; gap: 1rem; }
+.job-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  padding: 1.5rem; display: grid; grid-template-columns: 1fr auto; gap: 1rem;
+  transition: all 0.2s; position: relative; overflow: hidden;
+}
+.job-card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: transparent; transition: background 0.2s;
+}
+.job-card:hover { border-color: rgba(232,255,71,0.3); }
+.job-card:hover::before { background: var(--accent); }
+.job-card.top::before { background: var(--accent); }
+.job-title { font-family: 'Syne', sans-serif; font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+.job-company { font-size: 0.8rem; color: var(--accent2); margin-bottom: 8px; }
+.job-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.meta-tag {
+  font-size: 0.65rem; padding: 3px 8px; border-radius: 2px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+}
+.meta-tag.remote { color: var(--accent); border-color: rgba(232,255,71,0.3); }
+.meta-tag.best { color: var(--accent); border-color: rgba(232,255,71,0.4); }
+.job-reason { font-size: 0.75rem; color: var(--muted); line-height: 1.5; max-width: 600px; }
+.matching-skills { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.matching-skills .skill-tag { font-size: 0.62rem; padding: 2px 8px; }
+
+.score-block { text-align: right; }
+.score-num { font-family: 'Syne', sans-serif; font-size: 2.5rem; font-weight: 800; line-height: 1; }
+.score-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-top: 2px; }
+.score-high { color: var(--accent); }
+.score-mid { color: var(--accent2); }
+.score-low { color: var(--accent3); }
+
+.apply-btn {
+  display: inline-block; margin-top: 12px; font-family: 'DM Mono', monospace;
+  font-size: 0.68rem; letter-spacing: 1px; text-transform: uppercase;
+  padding: 7px 16px; background: transparent; border: 1px solid var(--accent);
+  color: var(--accent); border-radius: 2px; text-decoration: none; cursor: pointer; transition: all 0.2s;
+}
+.apply-btn:hover { background: var(--accent); color: #000; }
+
+.source-badge { font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; padding: 2px 7px; border-radius: 2px; }
+.src-google { background: rgba(71,200,255,0.1); color: var(--accent2); }
+.src-linkedin { background: rgba(71,120,255,0.1); color: #7b9fff; }
+.src-indeed { background: rgba(255,107,71,0.1); color: var(--accent3); }
+.src-angellist { background: rgba(200,71,255,0.1); color: #c847ff; }
+.src-default { background: var(--surface); color: var(--muted); }
+
+.query-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 0;
+  border-bottom: 1px solid var(--border); font-size: 0.8rem;
+}
+.query-arrow { color: var(--accent); font-size: 0.7rem; }
+
+.results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+.results-header .section-title { margin: 0; flex: 1; }
+
+.hidden { display: none !important; }
+.dots span { display: inline-block; animation: blink 1.2s infinite; }
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+
+@media (max-width: 768px) {
+  .header { padding: 1rem 1.5rem; }
+  .main { padding: 1.5rem; }
+  .search-config { grid-template-columns: 1fr; }
+  .job-card { grid-template-columns: 1fr; }
+  .score-block { display: flex; align-items: center; gap: 1rem; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <header class="header">
+    <div class="logo">Job<span>Hunt</span>.ai</div>
+    <div class="badges">
+      <span class="badge">MCP + AI</span>
+      <span class="badge highlight">Beta</span>
+    </div>
+  </header>
+
+  <!-- Steps -->
+  <nav class="steps" id="stepsNav"></nav>
+
+  <main class="main">
+    <!-- Step 0: Upload -->
+    <div id="stepUpload">
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".pdf,.docx,.txt" style="display:none">
+        <div class="upload-icon">&#128196;</div>
+        <div class="upload-title">Drop your resume here</div>
+        <div class="upload-sub">or click to browse files</div>
+        <div class="upload-types">
+          <span class="type-tag">PDF</span>
+          <span class="type-tag">DOCX</span>
+          <span class="type-tag">TXT</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 1: Analysis -->
+    <div id="stepAnalysis" class="hidden">
+      <div class="section-title">Resume Analysis</div>
+      <div class="stats-row" id="analysisStats"></div>
+
+      <div class="section-title">Skills Extracted</div>
+      <div class="skills-grid" id="skillsGrid"></div>
+
+      <div class="section-title">Roles</div>
+      <div class="skills-grid" id="rolesGrid"></div>
+
+      <div class="section-title">Search Queries Generated</div>
+      <div id="queriesList" style="margin-bottom:2rem"></div>
+
+      <div class="section-title">Search Configuration</div>
+      <div class="search-config">
+        <div class="field">
+          <label>Location</label>
+          <input id="locInput" value="India" placeholder="e.g. India, Bangalore, Remote">
+        </div>
+        <div class="field">
+          <label>Job Type</label>
+          <select id="jobType">
+            <option>Full-time</option><option>Contract</option><option>Part-time</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Remote Only</label>
+          <div class="toggle-wrap">
+            <button class="toggle" id="remoteToggle"></button>
+            <span class="toggle-label" id="remoteLabel">No</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="logConsole" class="log-console hidden"></div>
+      <div id="progressWrap" class="hidden">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+      </div>
+
+      <button class="btn btn-primary" id="searchBtn">&#8594; Search Jobs</button>
+    </div>
+
+    <!-- Step 2: Searching -->
+    <div id="stepSearching" class="hidden">
+      <div class="section-title">Searching Job Boards</div>
+      <div class="log-console" id="searchLog"></div>
+      <div class="progress-bar"><div class="progress-fill" id="searchProgress" style="width:0%"></div></div>
+      <div style="color:var(--muted);font-size:0.8rem;margin-top:1rem">
+        Scanning Google Jobs, LinkedIn, Indeed, AngelList<span class="dots"><span>.</span><span>.</span><span>.</span></span>
+      </div>
+    </div>
+
+    <!-- Step 3: Results -->
+    <div id="stepResults" class="hidden">
+      <div class="stats-row" id="resultStats" style="margin-bottom:2rem"></div>
+      <div class="results-header">
+        <div class="section-title" style="margin:0;flex:1">Top Matching Jobs</div>
+        <button class="btn btn-outline" id="newSearchBtn" style="font-size:0.7rem">&#8634; New Search</button>
+      </div>
+      <div class="jobs-list" id="jobsList"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = window.location.origin + "/api";
+
+// ── State ──
+let currentStep = 0;
+let resumeId = null;
+let analysis = null;
+let remoteOnly = false;
+let logs = [];
+
+// ── DOM refs ──
+const $ = id => document.getElementById(id);
+const stepsNav = $('stepsNav');
+const stepEls = [$('stepUpload'), $('stepAnalysis'), $('stepSearching'), $('stepResults')];
+const uploadZone = $('uploadZone');
+const fileInput = $('fileInput');
+const logConsole = $('logConsole');
+const progressWrap = $('progressWrap');
+const progressFill = $('progressFill');
+const searchBtn = $('searchBtn');
+const remoteToggle = $('remoteToggle');
+const remoteLabel = $('remoteLabel');
+
+// ── Steps nav ──
+const stepLabels = ["Upload Resume", "AI Analysis", "Job Search", "Results"];
+
+function renderSteps() {
+  stepsNav.innerHTML = stepLabels.map((label, i) => {
+    const cls = currentStep === i ? 'active' : currentStep > i ? 'done' : '';
+    const num = currentStep > i ? '&#10003;' : i + 1;
+    const arrow = i < stepLabels.length - 1 ? '<span class="step-arrow">&#8250;</span>' : '';
+    return `<div class="step-wrap"><div class="step-item ${cls}"><div class="step-num">${num}</div><span class="step-label">${label}</span></div>${arrow}</div>`;
+  }).join('');
+}
+
+function goToStep(n) {
+  currentStep = n;
+  stepEls.forEach((el, i) => el.classList.toggle('hidden', i !== n));
+  // Keep analysis visible during search/results
+  if (n >= 1) stepEls[1].classList.remove('hidden');
+  if (n === 2) { searchBtn.classList.add('hidden'); }
+  if (n === 3) { stepEls[1].classList.add('hidden'); stepEls[2].classList.add('hidden'); }
+  renderSteps();
+}
+
+function now() {
+  return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function addLog(target, msg, type) {
+  const el = typeof target === 'string' ? $(target) : target;
+  el.classList.remove('hidden');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">${now()}</span><span class="log-${type}">${msg}</span>`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setProgress(el, pct) {
+  el.style.width = pct + '%';
+}
+
+function scoreColor(s) {
+  if (s >= 8) return 'score-high';
+  if (s >= 6) return 'score-mid';
+  return 'score-low';
+}
+
+function sourceCls(src) {
+  const m = { 'Google Jobs': 'src-google', 'LinkedIn': 'src-linkedin', 'Indeed': 'src-indeed', 'AngelList': 'src-angellist' };
+  return m[src] || 'src-default';
+}
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ── Upload ──
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+async function handleFile(file) {
+  goToStep(1);
+  progressWrap.classList.remove('hidden');
+  setProgress(progressFill, 10);
+  addLog(logConsole, `Loaded: ${escapeHtml(file.name)} (${(file.size / 1024).toFixed(1)} KB)`, 'info');
+
+  setProgress(progressFill, 30);
+  addLog(logConsole, 'Uploading to parser...', 'info');
+
+  const form = new FormData();
+  form.append('file', file);
+  form.append('user_id', 'demo_user');
+
+  try {
+    setProgress(progressFill, 50);
+    addLog(logConsole, 'Sending to AI for deep analysis...', 'info');
+    const res = await fetch(`${API}/resume/upload`, { method: 'POST', body: form });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    const data = await res.json();
+
+    setProgress(progressFill, 90);
+    resumeId = data.resume_id;
+    analysis = data.analysis;
+  } catch (e) {
+    addLog(logConsole, 'Backend error: ' + escapeHtml(e.message) + ' — using demo data.', 'warn');
+    resumeId = 1;
+    analysis = mockAnalysis();
+  }
+
+  renderAnalysis();
+  setProgress(progressFill, 100);
+  addLog(logConsole, `\u2713 ${(analysis.skills||[]).length} skills extracted`, 'ok');
+  addLog(logConsole, `\u2713 ${(analysis.roles||[]).length} roles identified`, 'ok');
+  addLog(logConsole, `\u2713 ${(analysis.search_queries||[]).length} search queries generated`, 'ok');
+  searchBtn.disabled = false;
+}
+
+function renderAnalysis() {
+  const a = analysis;
+  $('analysisStats').innerHTML = `
+    <div class="stat-card"><div class="stat-val">${a.experience_years ?? '—'}</div><div class="stat-label">Years Exp.</div></div>
+    <div class="stat-card"><div class="stat-val">${(a.skills||[]).length}</div><div class="stat-label">Skills Found</div></div>
+    <div class="stat-card"><div class="stat-val">${(a.search_queries||[]).length}</div><div class="stat-label">Search Queries</div></div>
+    <div class="stat-card"><div class="stat-val small">${escapeHtml(a.seniority || '—')}</div><div class="stat-label">Seniority</div></div>
+  `;
+  $('skillsGrid').innerHTML = (a.skills||[]).map(s => `<span class="skill-tag">${escapeHtml(s)}</span>`).join('');
+  $('rolesGrid').innerHTML = (a.roles||[]).map(r => `<span class="skill-tag role">${escapeHtml(r)}</span>`).join('');
+  $('queriesList').innerHTML = (a.search_queries||[]).map(q =>
+    `<div class="query-row"><span class="query-arrow">&#8250;</span><span>${escapeHtml(q)}</span></div>`
+  ).join('');
+  if (a.location) $('locInput').value = a.location;
+}
+
+// ── Remote toggle ──
+remoteToggle.addEventListener('click', () => {
+  remoteOnly = !remoteOnly;
+  remoteToggle.classList.toggle('on', remoteOnly);
+  remoteLabel.textContent = remoteOnly ? 'Yes' : 'No';
+  remoteLabel.style.color = remoteOnly ? 'var(--accent)' : 'var(--muted)';
+});
+
+// ── Search ──
+searchBtn.addEventListener('click', handleSearch);
+
+async function handleSearch() {
+  if (!resumeId) return;
+  goToStep(2);
+  const searchLog = $('searchLog');
+  const searchProgress = $('searchProgress');
+  searchLog.innerHTML = '';
+
+  const agents = ['Google Jobs', 'LinkedIn', 'Indeed', 'AngelList'];
+  for (let i = 0; i < agents.length; i++) {
+    addLog(searchLog, `Searching ${agents[i]}...`, 'info');
+    setProgress(searchProgress, Math.round(((i + 1) / agents.length) * 50));
+    await sleep(400);
+  }
+
+  const location = $('locInput').value || 'Remote';
+  let jobData;
+  try {
+    addLog(searchLog, 'Calling job search API...', 'info');
+    const res = await fetch(`${API}/jobs/search/${resumeId}?location=${encodeURIComponent(location)}&remote_only=${remoteOnly}`, { method: 'POST' });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    jobData = await res.json();
+  } catch (e) {
+    addLog(searchLog, 'Backend error: ' + escapeHtml(e.message) + ' — using demo jobs.', 'warn');
+    await sleep(600);
+    jobData = mockJobResults();
+  }
+
+  setProgress(searchProgress, 70);
+  addLog(searchLog, `\u2713 ${jobData.total_found || 0} raw jobs found`, 'ok');
+  addLog(searchLog, `\u2713 Removed ${(jobData.total_found || 0) - (jobData.after_dedup || 0)} duplicates`, 'ok');
+  addLog(searchLog, 'Scoring with AI...', 'info');
+  await sleep(600);
+  setProgress(searchProgress, 100);
+  addLog(searchLog, `\u2713 ${jobData.scored || (jobData.jobs||[]).length} jobs ranked`, 'ok');
+
+  renderResults(jobData);
+  goToStep(3);
+}
+
+function renderResults(data) {
+  const jobs = data.jobs || [];
+  $('resultStats').innerHTML = `
+    <div class="stat-card"><div class="stat-val">${data.total_found || jobs.length}</div><div class="stat-label">Total Found</div></div>
+    <div class="stat-card"><div class="stat-val">${data.after_dedup || jobs.length}</div><div class="stat-label">After Dedup</div></div>
+    <div class="stat-card"><div class="stat-val">${data.scored || jobs.length}</div><div class="stat-label">AI Scored</div></div>
+    <div class="stat-card"><div class="stat-val">${jobs.filter(j=>(j.score||0)>=8).length}</div><div class="stat-label">Top Matches</div></div>
+  `;
+
+  $('jobsList').innerHTML = jobs.map((job, i) => {
+    const score = job.score || job.composite_score || 0;
+    const skills = (job.matching_skills || []).slice(0, 5);
+    return `
+    <div class="job-card ${score >= 8.5 ? 'top' : ''}">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span class="source-badge ${sourceCls(job.source)}">${escapeHtml(job.source || '')}</span>
+          ${job.remote === 'Yes' ? '<span class="meta-tag remote">Remote</span>' : ''}
+          ${i === 0 ? '<span class="meta-tag best">&#127942; Best Match</span>' : ''}
+        </div>
+        <div class="job-title">${escapeHtml(job.title || '')}</div>
+        <div class="job-company">${escapeHtml(job.company || '')}</div>
+        <div class="job-meta">
+          ${job.location ? `<span class="meta-tag">&#128205; ${escapeHtml(job.location)}</span>` : ''}
+          ${job.salary ? `<span class="meta-tag">&#128176; ${escapeHtml(job.salary)}</span>` : ''}
+          ${job.posted_date ? `<span class="meta-tag">&#128336; ${escapeHtml(job.posted_date)}</span>` : ''}
+        </div>
+        ${job.reason ? `<div class="job-reason">${escapeHtml(job.reason)}</div>` : ''}
+        ${skills.length ? `<div class="matching-skills">${skills.map(s=>`<span class="skill-tag">${escapeHtml(s)}</span>`).join('')}</div>` : ''}
+      </div>
+      <div class="score-block">
+        <div class="score-num ${scoreColor(score)}">${score.toFixed(1)}</div>
+        <div class="score-label">Match Score</div>
+        <a href="${escapeHtml(job.link || '#')}" target="_blank" rel="noopener noreferrer" class="apply-btn">Apply &#8594;</a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── New Search ──
+$('newSearchBtn').addEventListener('click', () => {
+  resumeId = null; analysis = null;
+  fileInput.value = '';
+  logConsole.innerHTML = ''; logConsole.classList.add('hidden');
+  progressWrap.classList.add('hidden'); setProgress(progressFill, 0);
+  searchBtn.classList.remove('hidden'); searchBtn.disabled = false;
+  goToStep(0);
+});
+
+// ── Utilities ──
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function mockAnalysis() {
+  return {
+    skills: ["Python","FastAPI","Docker","AWS","PostgreSQL","Claude API","LangChain","RAG","Redis","TypeScript","React","Git"],
+    experience_years: 3,
+    roles: ["Backend Engineer","AI Engineer","Generative AI Developer","Full Stack Engineer"],
+    location: "India", seniority: "mid",
+    search_queries: [
+      "Python FastAPI backend engineer India","AI engineer LLM RAG remote",
+      "Generative AI developer India","Claude API engineer backend",
+      "FastAPI PostgreSQL developer Bangalore","LLM engineer startup India"
+    ],
+  };
+}
+
+function mockJobResults() {
+  return {
+    total_found: 38, after_dedup: 31, scored: 5,
+    jobs: [
+      {title:"Senior AI Engineer",company:"Sarvam AI",location:"Bangalore",source:"LinkedIn",salary:"\u20b930\u201345 LPA",remote:"No",posted_date:"1 day ago",score:9.3,reason:"Excellent match \u2014 Python, FastAPI, and LLM experience align perfectly.",matching_skills:["Python","LLM","FastAPI","RAG"],link:"#"},
+      {title:"Backend Engineer \u2013 AI Products",company:"Razorpay",location:"Remote",source:"Google Jobs",salary:"\u20b925\u201335 LPA",remote:"Yes",posted_date:"2 days ago",score:8.7,reason:"Strong backend skills match; Claude API experience is a bonus.",matching_skills:["Python","FastAPI","Docker","AWS"],link:"#"},
+      {title:"Generative AI Developer",company:"OpenAI Partner (India)",location:"Remote",source:"AngelList",salary:"\u20b920\u201330 LPA",remote:"Yes",posted_date:"today",score:8.4,reason:"RAG and LangChain experience directly relevant.",matching_skills:["RAG","LangChain","Claude API"],link:"#"},
+      {title:"Python Backend + LLM",company:"Zepto",location:"Mumbai",source:"Indeed",salary:"\u20b918\u201328 LPA",remote:"No",posted_date:"3 days ago",score:7.9,reason:"Good Python and PostgreSQL match; LLM not primary focus.",matching_skills:["Python","PostgreSQL","Redis"],link:"#"},
+      {title:"Full Stack Engineer",company:"Postman",location:"Bangalore",source:"LinkedIn",salary:"\u20b922\u201332 LPA",remote:"No",posted_date:"1 week ago",score:7.2,reason:"React + FastAPI experience matches, AI skills underutilized.",matching_skills:["React","TypeScript","FastAPI"],link:"#"},
+    ],
+  };
+}
+
+// Init
+renderSteps();
+</script>
+</body>
+</html>
