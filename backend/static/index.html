@@ -211,6 +211,17 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monosp
 .dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
 
+/* Warning banner */
+.warning-banner {
+  background: rgba(255,107,71,0.1); border: 1px solid var(--accent3);
+  border-radius: 4px; padding: 1rem 1.25rem; margin-bottom: 1.5rem;
+  display: flex; align-items: start; gap: 12px;
+}
+.warning-icon { font-size: 1.2rem; flex-shrink: 0; }
+.warning-content { flex: 1; }
+.warning-title { font-family: 'Syne', sans-serif; font-weight: 700; color: var(--accent3); margin-bottom: 4px; }
+.warning-msg { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+
 @media (max-width: 768px) {
   .header { padding: 1rem 1.5rem; }
   .main { padding: 1.5rem; }
@@ -252,6 +263,14 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monosp
 
     <!-- Step 1: Analysis -->
     <div id="stepAnalysis" class="hidden">
+      <div id="warningBanner" class="warning-banner hidden">
+        <div class="warning-icon">&#9888;</div>
+        <div class="warning-content">
+          <div class="warning-title">AI API Error</div>
+          <div class="warning-msg" id="warningMsg"></div>
+        </div>
+      </div>
+      
       <div class="section-title">Resume Analysis</div>
       <div class="stats-row" id="analysisStats"></div>
 
@@ -417,7 +436,13 @@ async function handleFile(file) {
 
   const form = new FormData();
   form.append('file', file);
-  form.append('user_id', 'demo_user');
+  // Generate user ID from browser fingerprint or use session ID
+  let userId = localStorage.getItem('user_id');
+  if (!userId) {
+    userId = generateUserId();
+    localStorage.setItem('user_id', userId);
+  }
+  form.append('user_id', userId);
 
   try {
     setProgress(progressFill, 50);
@@ -429,10 +454,17 @@ async function handleFile(file) {
     setProgress(progressFill, 90);
     resumeId = data.resume_id;
     analysis = data.analysis;
+    
+    // Check for AI API warnings
+    if (analysis.warning) {
+      addLog(logConsole, '⚠️ ' + analysis.warning, 'warn');
+      showWarning(analysis.warning);
+    }
   } catch (e) {
-    addLog(logConsole, 'Backend error: ' + escapeHtml(e.message) + ' — using demo data.', 'warn');
-    resumeId = 1;
-    analysis = mockAnalysis();
+    addLog(logConsole, 'Error: ' + escapeHtml(e.message), 'warn');
+    showWarning('Failed to upload resume. ' + e.message);
+    searchBtn.disabled = true;
+    throw e;  // Stop execution - don't continue with broken data
   }
 
   renderAnalysis();
@@ -457,6 +489,17 @@ function renderAnalysis() {
     `<div class="query-row"><span class="query-arrow">&#8250;</span><span>${escapeHtml(q)}</span></div>`
   ).join('');
   if (a.location) $('locInput').value = a.location;
+}
+
+function showWarning(msg) {
+  const banner = $('warningBanner');
+  const msgEl = $('warningMsg');
+  msgEl.textContent = msg;
+  banner.classList.remove('hidden');
+}
+
+function hideWarning() {
+  $('warningBanner').classList.add('hidden');
 }
 
 // ── Remote toggle ──
@@ -492,9 +535,9 @@ async function handleSearch() {
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     jobData = await res.json();
   } catch (e) {
-    addLog(searchLog, 'Backend error: ' + escapeHtml(e.message) + ' — using demo jobs.', 'warn');
-    await sleep(600);
-    jobData = mockJobResults();
+    addLog(searchLog, 'Error: ' + escapeHtml(e.message), 'warn');
+    showWarning('Job search failed. ' + e.message);
+    throw e;  // Stop execution
   }
 
   setProgress(searchProgress, 70);
@@ -555,37 +598,15 @@ $('newSearchBtn').addEventListener('click', () => {
   logConsole.innerHTML = ''; logConsole.classList.add('hidden');
   progressWrap.classList.add('hidden'); setProgress(progressFill, 0);
   searchBtn.classList.remove('hidden'); searchBtn.disabled = false;
+  hideWarning();
   goToStep(0);
 });
 
 // ── Utilities ──
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-function mockAnalysis() {
-  return {
-    skills: ["Python","FastAPI","Docker","AWS","PostgreSQL","Claude API","LangChain","RAG","Redis","TypeScript","React","Git"],
-    experience_years: 3,
-    roles: ["Backend Engineer","AI Engineer","Generative AI Developer","Full Stack Engineer"],
-    location: "India", seniority: "mid",
-    search_queries: [
-      "Python FastAPI backend engineer India","AI engineer LLM RAG remote",
-      "Generative AI developer India","Claude API engineer backend",
-      "FastAPI PostgreSQL developer Bangalore","LLM engineer startup India"
-    ],
-  };
-}
-
-function mockJobResults() {
-  return {
-    total_found: 38, after_dedup: 31, scored: 5,
-    jobs: [
-      {title:"Senior AI Engineer",company:"Sarvam AI",location:"Bangalore",source:"LinkedIn",salary:"\u20b930\u201345 LPA",remote:"No",posted_date:"1 day ago",score:9.3,reason:"Excellent match \u2014 Python, FastAPI, and LLM experience align perfectly.",matching_skills:["Python","LLM","FastAPI","RAG"],link:"#"},
-      {title:"Backend Engineer \u2013 AI Products",company:"Razorpay",location:"Remote",source:"Google Jobs",salary:"\u20b925\u201335 LPA",remote:"Yes",posted_date:"2 days ago",score:8.7,reason:"Strong backend skills match; Claude API experience is a bonus.",matching_skills:["Python","FastAPI","Docker","AWS"],link:"#"},
-      {title:"Generative AI Developer",company:"OpenAI Partner (India)",location:"Remote",source:"AngelList",salary:"\u20b920\u201330 LPA",remote:"Yes",posted_date:"today",score:8.4,reason:"RAG and LangChain experience directly relevant.",matching_skills:["RAG","LangChain","Claude API"],link:"#"},
-      {title:"Python Backend + LLM",company:"Zepto",location:"Mumbai",source:"Indeed",salary:"\u20b918\u201328 LPA",remote:"No",posted_date:"3 days ago",score:7.9,reason:"Good Python and PostgreSQL match; LLM not primary focus.",matching_skills:["Python","PostgreSQL","Redis"],link:"#"},
-      {title:"Full Stack Engineer",company:"Postman",location:"Bangalore",source:"LinkedIn",salary:"\u20b922\u201332 LPA",remote:"No",posted_date:"1 week ago",score:7.2,reason:"React + FastAPI experience matches, AI skills underutilized.",matching_skills:["React","TypeScript","FastAPI"],link:"#"},
-    ],
-  };
+function generateUserId() {
+  return 'user_' + Date.now() + '_' + Math.random().toString(36).substring(2, 15);
 }
 
 // Init

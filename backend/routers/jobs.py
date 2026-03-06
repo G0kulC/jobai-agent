@@ -54,40 +54,79 @@ async def search_jobs(
     # Score jobs with Claude
     matches = []
     resume_text = resume.resume_text
+    scoring_failed = False
+    scoring_error = None
+    
     for job in saved_jobs[:20]:  # Score top 20 to limit API calls
-        score_data = await score_job_match(resume_text, job.title, job.company, job.description or "")
-        match = JobMatch(
-            resume_id=resume.id,
-            job_id=job.id,
-            score=score_data["score"],
-            reason=score_data["reason"],
-        )
-        db.add(match)
-        matches.append({
-            "job_id": job.id,
-            "title": job.title,
-            "company": job.company,
-            "location": job.location,
-            "link": job.link,
-            "source": job.source,
-            "salary": job.salary,
-            "remote": job.remote,
-            "score": score_data["score"],
-            "reason": score_data["reason"],
-        })
+        try:
+            score_data = await score_job_match(resume_text, job.title, job.company, job.description or "")
+            match = JobMatch(
+                resume_id=resume.id,
+                job_id=job.id,
+                score=score_data["score"],
+                reason=score_data["reason"],
+            )
+            db.add(match)
+            matches.append({
+                "job_id": job.id,
+                "title": job.title,
+                "company": job.company,
+                "location": job.location,
+                "link": job.link,
+                "source": job.source,
+                "salary": job.salary,
+                "remote": job.remote,
+                "score": score_data["score"],
+                "reason": score_data["reason"],
+            })
+        except Exception as e:
+            scoring_failed = True
+            scoring_error = str(e)
+            # Continue to next job if scoring fails for one
+            continue
 
     await db.commit()
+
+    # If scoring failed for all jobs, raise error
+    if scoring_failed and not matches:
+        error_msg = scoring_error or "Unknown error"
+        if "credit balance is too low" in error_msg.lower():
+            raise HTTPException(
+                status_code=402,
+                detail="AI API credits exhausted. Jobs found but cannot be scored. Please add credits to your Anthropic account or switch to OpenAI in .env"
+            )
+        elif "quota" in error_msg.lower() or "rate limit" in error_msg.lower():
+            raise HTTPException(
+                status_code=429,
+                detail="AI API rate limit exceeded. Jobs found but cannot be scored. Please try again later."
+            )
+        elif "api key" in error_msg.lower() or "authentication" in error_msg.lower():
+            raise HTTPException(
+                status_code=401,
+                detail="AI API authentication failed. Please check your API keys in .env"
+            )
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail=f"AI scoring service unavailable: {error_msg}. Jobs found but cannot be scored."
+            )
 
     # Rank final list
     ranked = rank_jobs(matches)
 
-    return {
+    response = {
         "resume_id": resume_id,
         "total_found": len(raw_jobs),
         "after_dedup": len(unique_jobs),
         "scored": len(ranked),
         "jobs": ranked,
     }
+    
+    # Add warning if some scoring failed but we have partial results
+    if scoring_failed and matches:
+        response["warning"] = f"AI API error: Some jobs could not be scored. {len(matches)} of {len(saved_jobs[:20])} jobs successfully scored."
+    
+    return response
 
 
 @router.get("/matches/{resume_id}")

@@ -1,13 +1,16 @@
 """
 Job Search Agents
 Searches multiple job boards: Google Jobs (SerpAPI), LinkedIn, Indeed, AngelList.
-Falls back to mock data if API keys are not configured.
+Requires valid API keys to function.
 """
 import os
 import hashlib
 import asyncio
 import httpx
+import logging
 from typing import Any
+
+logger = logging.getLogger("job_search")
 
 SERPAPI_KEY = os.getenv("SERPAPI_KEY", "")
 JINA_API_KEY = os.getenv("JINA_API_KEY", "")
@@ -46,7 +49,8 @@ async def run_all_job_agents(
 
 async def google_jobs_agent(keywords: list[str], location: str) -> list[dict]:
     if not SERPAPI_KEY:
-        return _mock_jobs("Google Jobs", keywords[:2], location)
+        logger.warning("SERPAPI_KEY not configured. Skipping Google Jobs search.")
+        return []
 
     jobs = []
     async with httpx.AsyncClient(timeout=15) as client:
@@ -84,7 +88,8 @@ async def google_jobs_agent(keywords: list[str], location: str) -> list[dict]:
 
 async def indeed_agent(keywords: list[str], location: str) -> list[dict]:
     if not SERPAPI_KEY:
-        return _mock_jobs("Indeed", keywords[1:3], location)
+        logger.warning("SERPAPI_KEY not configured. Skipping Indeed search.")
+        return []
 
     jobs = []
     async with httpx.AsyncClient(timeout=15) as client:
@@ -118,38 +123,18 @@ async def indeed_agent(keywords: list[str], location: str) -> list[dict]:
     return jobs
 
 
-# ─── LinkedIn (via Jina AI reader or mock) ───────────────────────────────────
+# ─── LinkedIn (via Jina AI reader) ──────────────────────────────────────────
 
 async def linkedin_agent(keywords: list[str], location: str) -> list[dict]:
-    # LinkedIn blocks direct scraping; use Jina or SerpAPI linkedin engine
-    return _mock_jobs("LinkedIn", keywords[:2], location)
+    # LinkedIn blocks direct scraping; requires Jina AI or SerpAPI linkedin engine
+    # TODO: Implement LinkedIn scraping via Jina AI or SerpAPI
+    logger.warning("LinkedIn agent not yet implemented. Returning empty results.")
+    return []
 
 
 # ─── AngelList / Wellfound ────────────────────────────────────────────────────
 
 async def angellist_agent(keywords: list[str]) -> list[dict]:
-    return _mock_jobs("AngelList", keywords[:1], "Remote")
-
-
-# ─── Mock data generator (used when API keys not set) ────────────────────────
-
-def _mock_jobs(source: str, keywords: list[str], location: str) -> list[dict]:
-    companies = ["Stripe", "OpenAI Partner", "Razorpay", "Postman", "Zepto", "Meesho", "Sarvam AI", "Krutrim"]
-    mock = []
-    for i, kw in enumerate(keywords):
-        company = companies[i % len(companies)]
-        title = f"{kw.title()} Engineer"
-        loc = "Remote" if i % 2 == 0 else location
-        mock.append({
-            "title": title,
-            "company": company,
-            "location": loc,
-            "description": f"We are looking for a talented {title} to join our team. Experience with {kw} required. Strong Python skills a plus.",
-            "link": f"https://{company.lower().replace(' ', '')}.com/careers/{i + 1}",
-            "source": source,
-            "salary": f"₹{15 + i * 5}–{25 + i * 5} LPA" if "India" in location or location in ["Bangalore", "Mumbai"] else f"${80 + i * 10}k–{120 + i * 10}k",
-            "remote": "Yes" if loc == "Remote" else "No",
-            "posted_date": "2 days ago",
-            "hash": make_job_hash(title, company, loc),
-        })
-    return mock
+    # TODO: Implement AngelList/Wellfound API integration
+    logger.warning("AngelList agent not yet implemented. Returning empty results.")
+    return []

@@ -7,6 +7,9 @@ Switch provider via AI_PROVIDER env var ("claude" or "openai").
 import json
 import os
 import re
+import logging
+
+logger = logging.getLogger("ai_service")
 
 # ─── Provider config ──────────────────────────────────────────────────────────
 
@@ -18,6 +21,7 @@ CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-20250514")
 
 # OpenAI
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_ORGANIZATION = os.getenv("OPENAI_ORGANIZATION", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o")
 
 # Lazy-init clients so missing keys don't crash at import
@@ -37,7 +41,10 @@ def _get_openai_client():
     global _openai_client
     if _openai_client is None:
         from openai import AsyncOpenAI
-        _openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+        client_kwargs = {"api_key": OPENAI_API_KEY}
+        if OPENAI_ORGANIZATION:
+            client_kwargs["organization"] = OPENAI_ORGANIZATION
+        _openai_client = AsyncOpenAI(**client_kwargs)
     return _openai_client
 
 
@@ -45,8 +52,12 @@ def _get_openai_client():
 
 async def _chat(prompt: str, max_tokens: int = 1024) -> str:
     """Send a prompt and return the raw text response from the configured provider."""
-    import logging
-    logger = logging.getLogger("ai_service")
+    
+    # Check API keys before attempting connection
+    if AI_PROVIDER == "openai" and not OPENAI_API_KEY:
+        raise ValueError(f"OPENAI_API_KEY not configured. Set it in .env file.")
+    if AI_PROVIDER == "claude" and not ANTHROPIC_API_KEY:
+        raise ValueError(f"ANTHROPIC_API_KEY not configured. Set it in .env file.")
     
     try:
         if AI_PROVIDER == "openai":
@@ -67,24 +78,24 @@ async def _chat(prompt: str, max_tokens: int = 1024) -> str:
             return message.content[0].text.strip()
     except Exception as e:
         logger.error(f"AI API error with {AI_PROVIDER}: {e}")
-        raise  # Re-raise so the caller can handle it with fallback data
+        raise  # Re-raise to propagate the error
 
 
-def _parse_json(raw: str, fallback: dict) -> dict:
-    """Strip markdown fences and parse JSON, returning fallback on failure."""
+def _parse_json(raw: str) -> dict:
+    """Strip markdown fences and parse JSON. Raises JSONDecodeError on failure."""
     raw = re.sub(r"```json|```", "", raw).strip()
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        return fallback
+    return json.loads(raw)
 
 
 # ─── Public API (unchanged signatures) ────────────────────────────────────────
 
 async def analyze_resume_with_claude(resume_text: str) -> dict:
-    """Extract structured data from a resume using the configured AI provider."""
-    import logging
-    logger = logging.getLogger("ai_service")
+    """Extract structured data from a resume using the configured AI provider.
+    
+    Raises:
+        ValueError: If API keys are not configured
+        Exception: If AI API fails or returns invalid JSON
+    """
     
     prompt = f"""You are an expert resume analyst. Analyze the following resume and return ONLY valid JSON with no extra text.
 
@@ -109,21 +120,8 @@ Return JSON only, no markdown, no explanation:
   "search_queries": []
 }}"""
 
-    fallback = {
-        "skills": [],
-        "experience_years": 0,
-        "roles": [],
-        "location": "",
-        "seniority": "mid",
-        "search_queries": ["software engineer", "developer"],
-    }
-    
-    try:
-        raw = await _chat(prompt, max_tokens=1024)
-        return _parse_json(raw, fallback)
-    except Exception as e:
-        logger.warning(f"Resume analysis failed ({AI_PROVIDER}): {e}. Returning fallback data.")
-        return fallback
+    raw = await _chat(prompt, max_tokens=1024)
+    return _parse_json(raw)
 
 
 async def score_job_match(
@@ -132,9 +130,12 @@ async def score_job_match(
     company: str,
     job_description: str,
 ) -> dict:
-    """Score how well a job matches a resume using the configured AI provider."""
-    import logging
-    logger = logging.getLogger("ai_service")
+    """Score how well a job matches a resume using the configured AI provider.
+    
+    Raises:
+        ValueError: If API keys are not configured
+        Exception: If AI API fails or returns invalid JSON
+    """
     
     prompt = f"""You are an expert job-resume matcher. Compare the resume with the job and return ONLY valid JSON.
 
@@ -156,16 +157,5 @@ Return JSON only:
   "missing_skills": ["skill3"]
 }}"""
 
-    fallback = {
-        "score": 5.0,
-        "reason": "Unable to score due to API error. Please retry.",
-        "matching_skills": [],
-        "missing_skills": [],
-    }
-    
-    try:
-        raw = await _chat(prompt, max_tokens=512)
-        return _parse_json(raw, fallback)
-    except Exception as e:
-        logger.warning(f"Job scoring failed ({AI_PROVIDER}): {e}. Returning fallback score.")
-        return fallback
+    raw = await _chat(prompt, max_tokens=512)
+    return _parse_json(raw)

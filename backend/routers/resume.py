@@ -30,7 +30,31 @@ async def upload_resume(
     resume_text = parse_resume_file(content, file.content_type, file.filename)
 
     # Use Claude to deeply analyze the resume
-    analysis = await analyze_resume_with_claude(resume_text)
+    try:
+        analysis = await analyze_resume_with_claude(resume_text)
+    except Exception as e:
+        # AI service failure - return clear error message
+        error_msg = str(e)
+        if "credit balance is too low" in error_msg.lower():
+            raise HTTPException(
+                status_code=402,
+                detail="AI API credits exhausted. Please add credits to your Anthropic account or switch to OpenAI in .env"
+            )
+        elif "quota" in error_msg.lower() or "rate limit" in error_msg.lower():
+            raise HTTPException(
+                status_code=429,
+                detail="AI API rate limit exceeded. Please try again later or check your API quota."
+            )
+        elif "api key" in error_msg.lower() or "authentication" in error_msg.lower():
+            raise HTTPException(
+                status_code=401,
+                detail="AI API authentication failed. Please check your API keys in .env"
+            )
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail=f"AI service unavailable: {error_msg}"
+            )
 
     # Save to DB
     resume = Resume(
